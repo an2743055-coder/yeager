@@ -1490,6 +1490,11 @@ h1, h2, h3, h4 { font-family: 'Outfit', sans-serif; font-weight: 700; letter-spa
 .nav__mobile a:hover { color: var(--ink); background: var(--pink-soft); }
 .nav__mobile a.cta-mobile { background: var(--pink); color: var(--ink); border: var(--line); font-weight: 700; }
 .nav__mobile a.cta-mobile:hover { background: var(--lilac); }
+/* Meet Vinod: the same pill as Submit Project, in lime; it opens the portfolio at /vinod */
+.nav__cta--vinod { background: var(--lime); }
+.nav__cta--vinod:hover { background: var(--lime-soft); }
+.nav__mobile a.cta-mobile--vinod { background: var(--lime); }
+.nav__mobile a.cta-mobile--vinod:hover { background: var(--lime-soft); }
 
 /* eight links do not fit beside the logo and button below ~1100px, so the menu button takes over earlier */
 @media (max-width: 1100px) {
@@ -1904,6 +1909,7 @@ h1, h2, h3, h4 { font-family: 'Outfit', sans-serif; font-weight: 700; letter-spa
 @media (max-width: 768px) {
   .nav__inner { border-radius: 20px; padding: 0.55rem 0.6rem 0.55rem 1rem; }
   .nav__cta { padding: 0.5rem 0.9rem; font-size: 0.8125rem; }
+  .nav__cta--vinod { display: none; } /* no room in the bar on phones: it is in the menu instead */
   .hero { padding-top: 8rem; }
   .section-head { margin-bottom: 3rem; }
   .eyebrow { font-size: 0.66rem; letter-spacing: 0.12em; }
@@ -1967,10 +1973,13 @@ h1, h2, h3, h4 { font-family: 'Outfit', sans-serif; font-weight: 700; letter-spa
       <a href="#testimonials">Standards</a>
       <a href="#projects">Projects</a>
       <a href="#faq">FAQ</a>
-      <a href="#meet-vinod">Meet Vinod</a>
       <a href="#contact">Contact</a>
     </nav>
     <div class="nav__actions">
+      <a href="/vinod" class="nav__cta nav__cta--vinod">
+        Meet Vinod
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8m0 0L6 2m4 4L6 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
       <a href="#projects" class="nav__cta">
         Submit Project
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2 6h8m0 0L6 2m4 4L6 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -1988,8 +1997,8 @@ h1, h2, h3, h4 { font-family: 'Outfit', sans-serif; font-weight: 700; letter-spa
     <a href="#testimonials">Standards</a>
     <a href="#projects">Projects</a>
     <a href="#faq">FAQ</a>
-    <a href="#meet-vinod">Meet Vinod</a>
     <a href="#contact">Contact</a>
+    <a href="/vinod" class="cta-mobile cta-mobile--vinod">Meet Vinod →</a>
     <a href="#projects" class="cta-mobile">Submit Project →</a>
   </div>
 </header>
