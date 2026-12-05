@@ -15,7 +15,7 @@ from typing import Optional
 
 import motor.motor_asyncio
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -140,10 +140,42 @@ app.add_middleware(
 # Routes
 # ============================================================
 
+# Personal portfolio: yeager.in/vinod (and vinod.yeager.in, if that domain is added)
+PORTFOLIO_DIR = BASE_DIR / "vinod"
+PORTFOLIO_HOSTS = {"vinod.yeager.in"}
+PORTFOLIO_PAGES = {"": "index.html", "kensa": "kensa.html", "waypoint": "waypoint.html"}
+
+
+def is_portfolio_host(request: Request) -> bool:
+    host = request.headers.get("host", "").split(":")[0].lower()
+    return host in PORTFOLIO_HOSTS
+
+
 @app.get("/", response_class=FileResponse, include_in_schema=False)
-async def serve_frontend():
-    """Serve the main HTML page."""
+async def serve_frontend(request: Request):
+    """Serve the main HTML page (or the portfolio on its own subdomain)."""
+    if is_portfolio_host(request):
+        return FileResponse(PORTFOLIO_DIR / "index.html")
     return FileResponse(BASE_DIR / "index.html")
+
+
+@app.get("/vinod", include_in_schema=False)
+@app.get("/vinod/", include_in_schema=False)
+@app.get("/vinod/{page}", include_in_schema=False)
+async def serve_portfolio(page: str = ""):
+    if page == "resume":
+        return FileResponse(
+            PORTFOLIO_DIR / "Vinod_Kumar_N_Resume.pdf",
+            media_type="application/pdf",
+            content_disposition_type="inline",
+            filename="Vinod_Kumar_N_Resume.pdf",
+        )
+    if page not in PORTFOLIO_PAGES:
+        raise HTTPException(status_code=404, detail="Not Found")
+    return FileResponse(PORTFOLIO_DIR / PORTFOLIO_PAGES[page])
+
+
+app.mount("/vinod/assets", StaticFiles(directory=PORTFOLIO_DIR / "assets"), name="portfolio-assets")
 
 
 @app.get("/favicon.ico", include_in_schema=False)

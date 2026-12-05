@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0b0d">
+<title>Kensa case study – Vinod Kumar N</title>
+<meta name="description" content="How I built Kensa, a GitHub Actions security scanner, tested it on 2,304 workflows from the 150 most-starred repositories, and raised its precision from 60% to 96%.">
+<link rel="canonical" href="https://yeager.in/vinod/kensa">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://yeager.in/vinod/kensa">
+<meta property="og:title" content="Kensa: a security scanner for GitHub Actions">
+<meta property="og:description" content="Tested on 2,304 workflows from the 150 most-starred repositories. Hand review took precision from 60% to 96%.">
+<meta property="og:image" content="https://yeager.in/logo.png">
+<link rel="icon" href="/logo.png">
+<script>
+(function () {
+  var d = document.documentElement;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  d.classList.add('js');
+  setTimeout(function () { if (!window.__vk) d.classList.remove('js'); }, 3500);
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..700&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/vinod/assets/site.css">
+<script src="https://unpkg.com/lenis@1.1.13/dist/lenis.min.js" defer></script>
+<script src="/vinod/assets/site.js" defer></script>
+</head>
+<body id="top">
+
+<header class="top">
+  <div class="in">
+    <a class="me" href="/vinod" aria-label="Vinod Kumar N, home">Vinod Kumar N<i aria-hidden="true"></i></a>
+    <nav aria-label="Main">
+      <ol class="links">
+        <li><a href="/vinod#about"><span>01</span>About</a></li>
+        <li><a href="/vinod#journey"><span>02</span>Journey</a></li>
+        <li><a href="/vinod#work"><span>03</span>Work</a></li>
+        <li><a href="/vinod#skills"><span>04</span>Skills</a></li>
+        <li><a href="/vinod#contact"><span>05</span>Contact</a></li>
+      </ol>
+    </nav>
+    <a class="btn lime sm" href="/vinod/resume"><span class="t">Resume</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg></a>
+  </div>
+</header>
+
+<main>
+<header class="cs-head">
+  <div class="in">
+    <a class="crumb" href="/vinod#work">← All work</a>
+    <p class="label"><b>//</b> <span class="ink">Case study</span> · 01</p>
+    <h1 class="sp">Kensa: a security scanner for <span class="hl">GitHub Actions.</span></h1>
+    <p class="say">I built a scanner for the workflow mistakes behind real supply-chain attacks, ran it on the 150 most-starred repositories on GitHub, and checked its findings by hand until 96% of them were right.</p>
+    <dl class="facts">
+      <div><dt>Role</dt><dd>Sole author</dd></div>
+      <div><dt>Built with</dt><dd>Go, yaml.v3, SARIF 2.1.0</dd></div>
+      <div><dt>Size</dt><dd>2,400 lines of Go, 77 test files</dd></div>
+      <div><dt>Status</dt><dd>v0.1.1, MIT licence</dd></div>
+    </dl>
+    <div class="actions">
+      <a class="btn lime plain" href="https://github.com/an2743055-coder/kensa">Code on GitHub</a>
+      <a class="btn plain" href="https://github.com/an2743055-coder/kensa/blob/main/docs/RESULTS.md">Full results</a>
+      <a class="btn plain" href="https://github.com/an2743055-coder/kensa/blob/main/docs/RULES.md">Rule reference</a>
+    </div>
+  </div>
+</header>
+
+<div>
+  <div class="cs">
+    <nav class="toc" aria-label="On this page">
+      <b>On this page</b>
+      <a href="#problem">The problem</a>
+      <a href="#checks">Six checks</a>
+      <a href="#how">How it works</a>
+      <a href="#scan">The real-world scan</a>
+      <a href="#precision">From 60% to 96%</a>
+      <a href="#fuzz">A crash the fuzzer found</a>
+      <a href="#next">What's next</a>
+    </nav>
+    <article>
+      <h2 id="problem">Workflows run with your secrets, so their bugs are supply-chain bugs</h2>
+      <p>A GitHub Actions workflow runs with the repository's secrets and a token that can often push code. Three mistakes turn that into an attacker's access:</p>
+      <ul class="pts">
+        <li>A privileged workflow (<code>pull_request_target</code>, <code>workflow_run</code>) checks out a fork's pull request and runs its code.</li>
+        <li>An issue title or branch name is pasted into a shell with <code>${{ }}</code>, where it becomes a command.</li>
+        <li>An action is used by a tag, which its owner, or whoever steals their account, can move to new code. That is how the tj-actions/changed-files attack of March 2025 worked, through an action used in over 23,000 repositories.</li>
+      </ul>
+      <p>None of these is visible in a normal code review: the YAML looks fine. I wanted a tool that finds them before merge and reports them where developers already look.</p>
+
+      <h2 id="checks">Six checks, each tied to a real attack pattern</h2>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>ID</th><th>Check</th><th>What it catches</th><th>Usual severity</th></tr></thead>
+          <tbody>
+            <tr><td>K1</td><td>Dangerous checkout</td><td>Privileged workflows that check out and run pull request code</td><td>Critical</td></tr>
+            <tr><td>K2</td><td>Broad OIDC trust</td><td>AWS roles that any GitHub repository can assume, because the trust policy does not pin the <code>sub</code> claim</td><td>Critical</td></tr>
+            <tr><td>K3</td><td>Script injection</td><td>Attacker-controlled event fields inside <code>run:</code> scripts</td><td>High</td></tr>
+            <tr><td>K4</td><td>Hardcoded secret</td><td>AWS, GitHub, Slack, Stripe and npm tokens, private keys, literal passwords</td><td>High</td></tr>
+            <tr><td>K5</td><td>Unpinned action</td><td>Actions used by tag or branch instead of a commit SHA</td><td>High</td></tr>
+            <tr><td>K6</td><td>Excessive permissions</td><td><code>write-all</code> tokens, or no <code>permissions:</code> block</td><td>Medium</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>Severity depends on context. A script injection in a workflow triggered by <code>issues</code> is high, because that trigger runs with secrets; the same line under <code>pull_request</code> is medium, because forks get a read-only token.</p>
+
+      <h2 id="how">How it works</h2>
+      <div class="flow" role="img" aria-label="Workflow files are parsed into YAML nodes with positions, checked by six rules with trigger-aware taint and cross-file lookups, and reported as text, JSON or SARIF to GitHub's Security tab">
+        <span>Workflow files</span><i>→</i><span>YAML nodes with line and column</span><i>→</i><span class="hl">Six rules, trigger-aware</span><i>→</i><span>Text, JSON, SARIF</span><i>→</i><span>GitHub Security tab</span>
+      </div>
+      <h3>Exact positions</h3>
+      <p>Kensa parses YAML into nodes rather than structs, so every finding points to the exact line and column, even inside multi-line <code>run: |</code> scripts. That is what lets GitHub draw the warning on the right line of a pull request.</p>
+      <h3>Only input an attacker can control</h3>
+      <p>An expression parser reads each <code>${{ }}</code> and lists the values it uses. A value counts as dangerous only if one of the workflow's triggers can carry it: an issue title in a workflow that runs only on <code>push</code> is always empty, so it is not reported.</p>
+      <h3>Looking across files</h3>
+      <p>A <code>workflow_run</code> workflow is dangerous only if the workflow that fires it runs for pull requests. Kensa finds that workflow in the same scan and checks its triggers.</p>
+      <h3>Where developers already look</h3>
+      <p>It ships as a GitHub Action. Findings go to the Security tab through SARIF, with security-severity scores so GitHub ranks them, and the job fails on anything at or above a chosen level:</p>
+<pre><code>- uses: an2743055-coder/kensa@v0.1.1
+  with:
+    fail-on: high   # critical, high, medium, low, info or none</code></pre>
+
+      <h2 id="scan">The real-world scan: 150 repositories, 2,304 workflows</h2>
+      <p>I scanned the workflows of the 150 most-starred public repositories that are not archived. Results are published as totals only: real problems go to their owners privately.</p>
+      <div class="kpis">
+        <div class="kpi"><b>2,304</b><span>workflow files, from 125 repositories that have workflows</span></div>
+        <div class="kpi"><b>0</b><span>parse errors</span></div>
+        <div class="kpi"><b>59%</b><span>of repositories use at least one action by tag</span></div>
+        <div class="kpi"><b>53%</b><span>have workflows with no permissions block</span></div>
+      </div>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Check</th><th class="num">Findings</th><th class="num">Repositories</th><th>Note</th></tr></thead>
+          <tbody>
+            <tr><td>K1 Dangerous checkout</td><td class="num">19</td><td class="num">8</td><td>3 critical; 13 are "check by hand"</td></tr>
+            <tr><td>K2 Broad OIDC trust</td><td class="num">0</td><td class="num">0</td><td>Trust policies live in infrastructure repositories</td></tr>
+            <tr><td>K3 Script injection</td><td class="num">4</td><td class="num">2</td><td></td></tr>
+            <tr><td>K4 Hardcoded secret</td><td class="num">1</td><td class="num">1</td><td></td></tr>
+            <tr><td>K5 Unpinned action</td><td class="num">3,771</td><td class="num">74</td><td>1,015 are third-party actions</td></tr>
+            <tr><td>K6 Excessive permissions</td><td class="num">312</td><td class="num">66</td><td></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The three critical findings run a fork's code in a privileged workflow. Both repositories involved have their own mitigations, such as a separate verification job with no secrets, which only a person can judge.</p>
+
+      <h2 id="precision">First results were 60% correct; five fixes made it 96%</h2>
+      <p>A scanner that cries wolf gets switched off, so I checked findings by hand. The first sample of 47 was only 60% correct, almost all of the misses in two checks.</p>
+      <figure class="chart fig">
+        <h4>Precision rose on every check that had room to</h4>
+        <p class="sub">Share of hand-checked findings that were correct</p>
+        <div class="db" role="img" aria-label="Precision before and after fixes: dangerous checkout 31% to 67%, script injection 100% to 100%, hardcoded secrets 11% to 100%, unpinned actions 100% to 100%, permissions 80% to 100%, all checks 60% to 96%">
+          <div class="r"><span class="k">Dangerous checkout</span><div class="trk" style="--a:31;--b:67"><i class="bar"></i><i class="a"></i><i class="b"></i></div><span class="v">4/13 → 4/6</span></div>
+          <div class="r"><span class="k">Script injection</span><div class="trk" style="--a:100;--b:100"><i class="a"></i><i class="b"></i></div><span class="v">5/5 → 4/4</span></div>
+          <div class="r"><span class="k">Hardcoded secret</span><div class="trk" style="--a:11;--b:100"><i class="bar"></i><i class="a"></i><i class="b"></i></div><span class="v">1/9 → 1/1</span></div>
+          <div class="r"><span class="k">Unpinned action</span><div class="trk" style="--a:100;--b:100"><i class="a"></i><i class="b"></i></div><span class="v">10/10 → 20/20</span></div>
+          <div class="r"><span class="k">Permissions</span><div class="trk" style="--a:80;--b:100"><i class="bar"></i><i class="a"></i><i class="b"></i></div><span class="v">8/10 → 18/18</span></div>
+          <div class="r"><span class="k all">All checks</span><div class="trk" style="--a:60;--b:96"><i class="bar"></i><i class="a"></i><i class="b"></i></div><span class="v all">28/47 → 47/49</span></div>
+          <div class="r ax" aria-hidden="true"><span></span><div class="axis"><span>0%</span><span>50%</span><span>100%</span></div><span></span></div>
+        </div>
+        <div class="key"><span><i class="dot a"></i>First scan</span><span><i class="dot b"></i>After fixes</span></div>
+      </figure>
+      <p>Each wrong finding fell into one of five groups. I fixed each group in general, not the single case, and added it to the test corpus so it cannot return:</p>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>False positive</th><th>Fix</th></tr></thead>
+          <tbody>
+            <tr><td>A <code>workflow_run</code> workflow checking out code, fired by a workflow that never runs for pull requests</td><td>Look up the triggering workflow in the same scan and check its triggers</td></tr>
+            <tr><td>A job limited to the repository's own pushes</td><td>Recognise gates such as <code>workflow_run.event == 'push'</code></td></tr>
+            <tr><td>Pull request commits fetched and only read with <code>git diff</code> or <code>git merge-base</code></td><td>Require a checkout, merge or reset of the fetched code</td></tr>
+            <tr><td>Throwaway test passwords such as <code>E2E_ADMIN_PASSWORD</code></td><td>Skip names that mark test values</td></tr>
+            <tr><td>Reusable workflows with no <code>permissions:</code></td><td>Skip them: they get their caller's permissions</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout">
+        <p><b>How far to trust 96%.</b> The dangerous-checkout, injection and secret findings in the second count are the same ones I studied to find the fixes, which flatters them. The 20 fresh unpinned-action and permission findings, all correct, are the unbiased part. And precision says nothing about what Kensa misses: for that, the only measure is the test corpus.</p>
+      </div>
+      <p>The two findings still wrong check out a pull request with only its README, so no code can run. Every correct finding from the first scan is still reported.</p>
+
+      <h2 id="fuzz">A crash the fuzzer found before anyone else did</h2>
+      <p>CI runs Go's fuzzer against the parser and every rule. It found an input that crashed Kensa: a YAML merge key that points at itself, <code>x: &amp;a {&lt;&lt;: *a}</code>, sent the scanner into endless recursion. A stack overflow in Go cannot be recovered, so a crafted workflow could kill the CI job that was meant to check it.</p>
+      <p>The fix tracks cycles through merge keys and gives every walk of the tree a node budget, which also stops "billion laughs" files that expand into huge trees. The crashing inputs are now permanent tests that must finish within five seconds.</p>
+      <p>I had tagged v0.1.0 before noticing that this CI run had failed. v0.1.1 replaced it. The lesson: tag a release only after CI is green.</p>
+
+      <h2 id="next">What's next</h2>
+      <ul class="pts">
+        <li><b>kensa fix</b>: write the fixes as a pull request, such as pinning actions to commit SHAs and adding least-privilege <code>permissions:</code> blocks.</li>
+        <li><b>Recall</b>: a labelled set of vulnerable workflows, to measure what Kensa misses as well as what it gets right.</li>
+      </ul>
+
+      <h2 style="margin-top:64px">More work</h2>
+      <div class="next">
+        <a href="/vinod/waypoint"><small>Case study</small><b>Waypoint, a durable workflow engine</b></a>
+        <a href="/vinod"><small>Back to</small><b>All work and experience</b></a>
+      </div>
+    </article>
+  </div>
+</div>
+
+</main>
+
+<footer class="foot">
+  <div class="in"><span>© 2026 Vinod Kumar N · Chennai, India</span><a href="mailto:an2743055@gmail.com">an2743055@gmail.com</a><a href="#top">Back to top ↑</a></div>
+</footer>
+
+</body>
+</html>
